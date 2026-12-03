@@ -1,0 +1,42 @@
+name: SEO watchdog
+
+on:
+  schedule:
+    - cron: "17 3 * * 1"     # every Monday 03:17 UTC (08:17 Pakistan time)
+  workflow_dispatch: {}      # "Run workflow" button for a manual run
+
+permissions:
+  contents: write            # to save the snapshot and report back to the repo
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - run: pip install -r requirements.txt
+
+      - name: Write the Search Console key from the encrypted secret
+        env:
+          KEY: ${{ secrets.GSC_KEY_JSON }}
+        run: printf '%s' "$KEY" > "$RUNNER_TEMP/gsc-key.json"
+
+      - name: Run watchdog
+        env:
+          GSC_KEY_FILE: ${{ runner.temp }}/gsc-key.json
+          WATCHDOG_SMTP_PASSWORD: ${{ secrets.WATCHDOG_SMTP_PASSWORD }}
+        run: python watchdog.py --config config.yaml
+
+      - name: Save snapshot and report
+        if: always()         # keep the baseline even when the run found critical issues
+        run: |
+          rm -f "$RUNNER_TEMP/gsc-key.json"
+          git config user.name "seo-watchdog"
+          git config user.email "seo-watchdog@users.noreply.github.com"
+          git add state reports
+          git commit -m "Watchdog run $(date -u +%F)" || echo "Nothing to commit"
+          git push
