@@ -2,8 +2,14 @@ name: SEO watchdog
 
 on:
   schedule:
-    - cron: "17 3 * * 1"     # every Monday 03:17 UTC (08:17 Pakistan time)
-  workflow_dispatch: {}      # "Run workflow" button for a manual run
+    - cron: "17 3 * * 1"     # full check every Monday 03:17 UTC (08:17 Pakistan time)
+  workflow_dispatch:         # "Run workflow" button
+    inputs:
+      mode:
+        description: "quick = crawl, noindex, canonicals, schema (~1 min). full = also Search Console (~20 min)"
+        type: choice
+        options: [quick, full]
+        default: quick
 
 permissions:
   contents: write            # to save the snapshot and report back to the repo
@@ -29,15 +35,20 @@ jobs:
         env:
           GSC_KEY_FILE: ${{ runner.temp }}/gsc-key.json
           WATCHDOG_SMTP_PASSWORD: ${{ secrets.WATCHDOG_SMTP_PASSWORD }}
-        run: python watchdog.py --config config.yaml
+        run: |
+          if [ "${{ inputs.mode }}" = "quick" ]; then
+            python watchdog.py --config config.yaml --no-gsc
+          else
+            python watchdog.py --config config.yaml
+          fi
 
       - name: Save snapshot and report
         if: always()         # keep the baseline even when the run found critical issues
         run: |
           rm -f "$RUNNER_TEMP/gsc-key.json"
+          mkdir -p state reports && touch state/.gitkeep reports/.gitkeep
           git config user.name "seo-watchdog"
           git config user.email "seo-watchdog@users.noreply.github.com"
-          mkdir -p state reports && touch state/.gitkeep reports/.gitkeep
           git add state reports
           git commit -m "Watchdog run $(date -u +%F)" || echo "Nothing to commit"
           git push
