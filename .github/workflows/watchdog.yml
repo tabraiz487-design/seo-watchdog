@@ -37,6 +37,7 @@ jobs:
           rm -f "$RUNNER_TEMP/gsc-key.json"
           git config user.name "seo-watchdog"
           git config user.email "seo-watchdog@users.noreply.github.com"
+          mkdir -p state reports && touch state/.gitkeep reports/.gitkeep
           git add state reports
           git commit -m "Watchdog run $(date -u +%F)" || echo "Nothing to commit"
           git push
