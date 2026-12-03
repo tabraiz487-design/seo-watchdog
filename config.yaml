@@ -1,0 +1,44 @@
+# SEO watchdog config for psychologus.net
+site: psychologus.net
+sitemap: https://psychologus.net/sitemap_index.xml   # Rank Math's sitemap index
+
+crawl:
+  workers: 4          # parallel requests; keep low to be gentle on shared hosting
+  timeout: 20
+  exclude: []         # path wildcards to skip, e.g. ["/tag/*"]
+
+# Schema each kind of URL must carry. "sitemap" matches the child sitemap a URL
+# came from (Rank Math splits posts and pages), "path" matches the URL path.
+schema_rules:
+  - sitemap: "*post-sitemap*"
+    require: [BlogPosting, Person]
+  - sitemap: "*"
+    require: [Organization, WebSite]
+
+gsc:
+  enabled: true
+  # Use exactly the property name shown in Search Console:
+  #   domain property -> "sc-domain:psychologus.net"
+  #   URL-prefix property -> "https://psychologus.net/"
+  property: "sc-domain:psychologus.net"
+  key_env: GSC_KEY_FILE      # env var holding the path to the service-account JSON key
+  inspect_max: 500           # URL Inspection API quota is 2,000/day per property
+  click_drop_pct: 40         # alert when a page loses this % of weekly clicks...
+  click_drop_min_clicks: 20  # ...and had at least this many clicks the week before
+  positions: true            # track average position per keyword
+  position_drop: 3           # alert when a keyword falls 3+ places week on week...
+  position_min_impressions: 30   # ...with 30+ impressions in both weeks (filters noise)
+  position_watch_top: 20     # ...and it was or is in the top 20
+
+alerts:
+  always_send: false         # true = also email when nothing new ("all clear")
+  email:
+    to: tabraiz487@gmail.com
+    username: tabraiz487@gmail.com     # Gmail account that sends the alert
+    host: smtp.gmail.com
+    port: 587
+    password_env: WATCHDOG_SMTP_PASSWORD   # a Gmail App Password, never your real password
+  # slack_webhook_env: WATCHDOG_SLACK_WEBHOOK
+
+state_dir: state
+report_dir: reports

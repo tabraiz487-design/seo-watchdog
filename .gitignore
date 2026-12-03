@@ -1,0 +1,5 @@
+# never commit credentials
+*.json
+!state/*.json
+.env
+__pycache__/
