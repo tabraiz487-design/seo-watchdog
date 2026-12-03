@@ -425,8 +425,20 @@ def main():
     snap = {"run_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
             "pages": {p["url"]: p for p in pages}}
 
+    os.makedirs(cfg["state_dir"], exist_ok=True)
+    os.makedirs(cfg["report_dir"], exist_ok=True)
+    state = os.path.join(cfg["state_dir"], "latest.json")
+    prev = json.load(open(state, encoding="utf-8")) if os.path.exists(state) else None
+
     g = cfg["gsc"]
-    if g["enabled"] and not args.no_gsc:
+    quick = args.no_gsc or not g["enabled"]
+    if quick and prev:
+        # Quick check: keep last full run's Search Console data so the baseline
+        # isn't lost; it is carried forward unchanged and raises no new alerts.
+        for u, p in snap["pages"].items():
+            if prev["pages"].get(u, {}).get("gsc"):
+                p["gsc"] = prev["pages"][u]["gsc"]
+    if not quick:
         key = os.environ.get(g.get("key_env", "GSC_KEY_FILE"), g.get("key_file", ""))
         if not key or not os.path.exists(key):
             sys.exit("Search Console key not found: set GSC_KEY_FILE to the JSON key path, or run with --no-gsc")
@@ -437,21 +449,19 @@ def main():
         snap["traffic"] = gsc_traffic(svc, g["property"], g["positions"])
         print(f"Search Console: inspected {len(insp)} URLs")
 
-    os.makedirs(cfg["state_dir"], exist_ok=True)
-    os.makedirs(cfg["report_dir"], exist_ok=True)
-    state = os.path.join(cfg["state_dir"], "latest.json")
-    prev = json.load(open(state, encoding="utf-8")) if os.path.exists(state) else None
-
     findings = compare(prev, snap, cfg)
     summary = summarise(snap, findings)
     report = report_md(cfg, snap, findings, summary)
 
     stamp = snap["run_at"][:10]
-    with open(os.path.join(cfg["report_dir"], f"report-{stamp}.md"), "w", encoding="utf-8") as fh:
+    with open(os.path.join(cfg["report_dir"], f"report-{stamp}{'-quick' if quick else ''}.md"), "w", encoding="utf-8") as fh:
         fh.write(report)
+    if quick and prev and prev.get("traffic") and "traffic" not in snap:
+        snap["traffic"] = prev["traffic"]   # carried forward for the next full run
     with open(state, "w", encoding="utf-8") as fh:
         json.dump(snap, fh, indent=1)
 
+    print(f"Mode: {'quick (crawl, indexability, canonicals, schema)' if quick else 'full (incl. Search Console)'}")
     print(json.dumps(summary, indent=2))
     if not prev:
         print("First run: saved as the baseline. Alerts start from the next run.")

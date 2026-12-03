@@ -59,8 +59,11 @@ python watchdog.py --config config.yaml --dry-run  # report only, no alerts
 
 ## Run it every week on GitHub Actions
 
-`.github/workflows/watchdog.yml` runs it every Monday and saves the snapshot
-and report back to the repo. Add two repository secrets
+`.github/workflows/watchdog.yml` runs the **full** check every Monday and saves
+the snapshot and report back to the repo. The **Run workflow** button also
+offers a **quick** check (crawl, noindex, canonicals, schema; about a minute),
+made for running straight after a release. It keeps the last full run's
+Search Console data as the baseline. Add two repository secrets
 (Settings → Secrets and variables → Actions):
 
 - `GSC_KEY_JSON`: the full contents of the service-account JSON key
