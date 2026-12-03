@@ -293,9 +293,9 @@ def compare(prev, cur, cfg):
             add("warning", url, "Google chose a different canonical", g["google_canonical"],
                 not was_diff)
 
-    for url in pp:
-        if url not in cur["pages"]:
-            add("info", url, "Removed from sitemap", "", True)
+        if r.get("in_sitemap") is False:
+            add("warning", url, "Removed from sitemap",
+                "still checked so noindex/errors are caught", o.get("in_sitemap", True))
 
     t = cur.get("traffic")
     if t:
@@ -416,19 +416,30 @@ def main():
     urls = list(source)[: c["max_urls"]]
     print(f"{len(urls)} URLs in sitemap")
 
-    with ThreadPoolExecutor(max_workers=c["workers"]) as ex:
-        pages = list(ex.map(lambda u: crawl_url(session, u, c["timeout"]), urls))
-    for p in pages:
-        p["sitemap"] = source[p["url"]]
-        p["missing_schema"] = check_schema(p, cfg["schema_rules"]) if p["status"] == 200 else []
-
-    snap = {"run_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
-            "pages": {p["url"]: p for p in pages}}
-
     os.makedirs(cfg["state_dir"], exist_ok=True)
     os.makedirs(cfg["report_dir"], exist_ok=True)
     state = os.path.join(cfg["state_dir"], "latest.json")
     prev = json.load(open(state, encoding="utf-8")) if os.path.exists(state) else None
+
+    # Keep watching URLs that vanished from the sitemap: SEO plugins drop a
+    # page from the sitemap the moment it is noindexed, which is exactly the
+    # kind of accident this tool exists to catch.
+    dropped = [u for u in (prev or {}).get("pages", {}) if u not in source]
+    for u in dropped:
+        source[u] = ""
+    urls += dropped
+    if dropped:
+        print(f"{len(dropped)} URL(s) no longer in sitemap: still checking them")
+
+    with ThreadPoolExecutor(max_workers=c["workers"]) as ex:
+        pages = list(ex.map(lambda u: crawl_url(session, u, c["timeout"]), urls))
+    for p in pages:
+        p["sitemap"] = source[p["url"]]
+        p["in_sitemap"] = bool(p["sitemap"])
+        p["missing_schema"] = check_schema(p, cfg["schema_rules"]) if p["status"] == 200 else []
+
+    snap = {"run_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
+            "pages": {p["url"]: p for p in pages}}
 
     g = cfg["gsc"]
     quick = args.no_gsc or not g["enabled"]
